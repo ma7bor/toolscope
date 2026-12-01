@@ -22,7 +22,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 || os.Args[1] != "run" {
-		fmt.Fprintln(os.Stderr, "usage: toolscope run --policy FILE [--workspace DIR] [--log FILE] -- COMMAND [ARGS...]")
+		fmt.Fprintln(os.Stderr, "usage: toolscope run --policy FILE [--workspace DIR] [--log FILE] [--audit] -- COMMAND [ARGS...]")
 		os.Exit(2)
 	}
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
