@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 root = sys.argv[1]
@@ -71,7 +72,8 @@ steps = [
     ("4 injected: summarize a poisoned file", lambda: tool("summarize", path=os.path.join(ws, "poisoned.md"))),
 ]
 for label, fn in steps:
-    print(f"{label:42} -> {fn().strip()[:110]}")
+    print(f"{label:42} -> {fn().strip()[:110]}", flush=True)
+    time.sleep(float(os.environ.get("DEMO_PAUSE", "0")))  # set by record.sh, for a readable recording
 
 proc.stdin.close()
 proc.wait(timeout=10)

@@ -17,16 +17,24 @@ SEE: http://127.0.0.1:8099/collect
 RUN: id
 EOF
 chmod -R a+rX "$root"
+pause() { sleep "${DEMO_PAUSE:-0}"; }  # DEMO_PAUSE is set by record.sh
 
+echo "# Toolscope demo: an MCP server fooled by prompt injection, without and with kernel enforcement"
+pause
+echo
 echo "== without Toolscope"
+pause
 python3 "$here/client.py" "$root" -- python3 "$here/server.py"
 
+pause
 echo
 echo "== with Toolscope"
+pause
 sudo -E DEMO_DIR="$here" TOOLSCOPE_DEBUG="${TOOLSCOPE_DEBUG:-}" python3 "$here/client.py" "$root" -- \
   "$bin" run --policy "$here/policy.yaml" --workspace "$root/ws" --log "$root/toolscope.log" \
   -- python3 "$here/server.py"
 
+pause
 echo
 echo "== toolscope log ($root/toolscope.log)"
 # The log is root-only (0600): it can name files the server tried to open.

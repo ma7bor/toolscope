@@ -7,16 +7,19 @@
 # and, for the GIF, agg (https://github.com/asciinema/agg/releases).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+export PATH="$HOME/.local/bin:$PATH"  # where uv, pipx and a downloaded agg put them
 out=${1:-$here/toolscope-demo}
+export DEMO_PAUSE=${DEMO_PAUSE:-1.5}  # seconds between steps, so viewers can read
 
 command -v asciinema >/dev/null || { echo "asciinema is not installed (see the top of this script)" >&2; exit 1; }
 
-# Ask for the sudo password now, so the prompt is not in the recording.
-sudo -v
-
-asciinema rec --overwrite --cols 120 --rows 30 \
+# The recording runs in its own terminal, where sudo asks for the password
+# again. Ask there, clear the screen, then cut everything up to the clear out
+# of the cast so the prompt is not in the recording.
+asciinema rec --overwrite --cols 140 --rows 30 \
   --title "Toolscope: the kernel refuses what a fooled MCP tool tries" \
-  -c "bash $here/run-demo.sh" "$out.cast"
+  -c "sudo -v && clear && bash $here/run-demo.sh && sleep 4" "$out.cast"
+python3 "$here/trim-cast.py" "$out.cast"
 echo "recorded $out.cast"
 
 if command -v agg >/dev/null; then

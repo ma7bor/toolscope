@@ -14,6 +14,8 @@ run one helper. The model can still be fooled; the kernel refuses what follows.
 
 > Status: research prototype. Linux only, MCP servers over stdio only.
 
+![The demo: a fooled MCP server leaks a fake SSH key, posts a file to an attacker and runs a command; under Toolscope the kernel refuses all three while the legitimate calls work](demo/toolscope-demo.gif)
+
 ## Results
 
 Two official MCP servers, unmodified, without Toolscope and enforced (Linux 6.6,
