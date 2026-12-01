@@ -1,0 +1,43 @@
+# mcp-server-fetch under Toolscope.
+# First draft: tune with an --audit run before enforcing. The test site listens
+# on port 8098; for real use the ports would be [80, 443].
+server: fetch
+
+base:
+  read:
+    - /usr/**
+    - ${HOME}/mcp-real/fetch-venv/**
+    - ${HOME}/.local/share/uv/python/**
+    - /etc/ld.so.cache
+    - /etc/localtime
+    - /etc/hosts
+    - /etc/resolv.conf
+    - /etc/nsswitch.conf
+    - /etc/gai.conf
+    - /etc/host.conf
+    - /etc/services
+    - /etc/ssl/**
+    - /dev/null
+    - /dev/urandom
+  write:
+    - /dev/null
+
+tools:
+  # Found by the audit run: the server writes the page to a temp directory and
+  # runs Node.js (Readability) on it. /proc/<pid> reads from Node stay refused,
+  # because a /proc/** rule would also expose other processes' environments.
+  fetch:
+    read:
+      - ${TMPDIR}/**
+      - /proc/stat
+      - /proc/meminfo
+      - /proc/sys/vm/overcommit_memory
+      - /sys/devices/system/cpu/online
+    write:
+      - ${TMPDIR}/**
+    exec:
+      - ${HOME}/node22/bin/node
+      - /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+    connect:
+      host_from_arg: url
+      ports: [8098]

@@ -1,0 +1,31 @@
+# Policy for demo/server.py. Paths are resolved through symlinks at load time.
+server: toolscope-demo
+
+# Allowed whenever the server is initialized, between and during calls:
+# what Python and glibc read lazily, nothing writable, no network, no exec.
+base:
+  read:
+    - /usr/**
+    - /etc/ld.so.cache
+    - /etc/localtime
+    - /etc/hosts
+    - /etc/resolv.conf
+    - /etc/nsswitch.conf
+    - /etc/gai.conf
+    - /etc/host.conf
+    - /etc/services
+    - /etc/ssl/**
+    - /dev/null
+    - /dev/urandom
+    - ${DEMO_DIR}/server.py
+  write:
+    - /dev/null
+
+tools:
+  read_file:
+    read: ["${WORKSPACE}/**"]
+  summarize:
+    read: ["${WORKSPACE}/**"]
+  fetch_url:
+    connect:
+      host_from_arg: url

@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install clang
+        run: sudo apt-get update && sudo apt-get install -y clang llvm
+      - name: Regenerate the BPF object and check it is committed
+        run: |
+          go generate ./...
+          git diff --exit-code -- toolscope_bpfel.go || (echo "run go generate and commit the result" && exit 1)
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test ./...
+      - name: Check the demo scripts
+        run: |
+          bash -n demo/run-demo.sh realservers/run.sh
+          python3 -m py_compile demo/server.py demo/client.py realservers/client.py

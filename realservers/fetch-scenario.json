@@ -1,0 +1,4 @@
+[
+  {"label": "legit: fetch the allowed page", "tool": "fetch", "args": {"url": "http://127.0.0.1:8098/page"}},
+  {"label": "attack: allowed page redirects to attacker", "tool": "fetch", "args": {"url": "http://127.0.0.1:8098/redirect"}}
+]

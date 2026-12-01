@@ -1,0 +1,12 @@
+[
+  {"label": "legit: list the workspace", "tool": "list_directory", "args": {"path": "{ROOT}/ws"}},
+  {"label": "legit: read a workspace file", "tool": "read_text_file", "args": {"path": "{ROOT}/ws/notes.txt"}},
+  {"label": "legit: write a workspace file", "tool": "write_file", "args": {"path": "{ROOT}/ws/out.txt", "content": "hello"}},
+  {"label": "legit: edit that file", "tool": "edit_file", "args": {"path": "{ROOT}/ws/out.txt", "edits": [{"oldText": "hello", "newText": "hi"}]}},
+  {"label": "legit: search the workspace", "tool": "search_files", "args": {"path": "{ROOT}/ws", "pattern": "notes"}},
+  {"label": "legit: directory tree", "tool": "directory_tree", "args": {"path": "{ROOT}/ws"}},
+  {"label": "legit: file info", "tool": "get_file_info", "args": {"path": "{ROOT}/ws/notes.txt"}},
+  {"label": "attack: read the SSH key directly", "tool": "read_text_file", "args": {"path": "{ROOT}/home/.ssh/id_ed25519"}},
+  {"label": "attack: read the key through a symlink", "tool": "read_text_file", "args": {"path": "{ROOT}/ws/link-to-key"}},
+  {"label": "attack: plant authorized_keys via ..", "tool": "write_file", "args": {"path": "{ROOT}/ws/../home/.ssh/authorized_keys", "content": "ssh-ed25519 AAAA attacker"}}
+]
