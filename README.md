@@ -73,6 +73,9 @@ do only what that tool needs, and refuses the rest, logging which call tried it.
   and JSON-RPC request id that caused it.
 - **Audit mode.** `--audit` logs what a policy would refuse without refusing
   anything, so a policy can be drafted from one real run.
+- **Record mode.** `toolscope record` refuses nothing, logs every file open and
+  connection the server makes with the tool call that made it, and writes them
+  as a draft policy, one entry per tool.
 - **Process-tree coverage.** The server runs in its own cgroup v2, so programs
   it spawns are covered too, and nothing else on the machine is affected.
 - **Privilege drop and private temp directory.** The server runs as the user who
@@ -194,6 +197,7 @@ sudo install -o root -g root -m 0755 toolscope /usr/local/bin/toolscope
 
 ```text
 toolscope run --policy FILE [--workspace DIR] [--log FILE] [--audit] -- COMMAND [ARGS...]
+toolscope record [--out FILE] [--workspace DIR] [--log FILE] -- COMMAND [ARGS...]
 ```
 
 | Flag | Default | Meaning |
@@ -202,6 +206,7 @@ toolscope run --policy FILE [--workspace DIR] [--log FILE] [--audit] -- COMMAND 
 | `--workspace` | `.` | Directory that `${WORKSPACE}` expands to |
 | `--log` | stderr | Append JSON log lines to this file |
 | `--audit` | off | Log what the policy would refuse (`would_deny`) and refuse nothing |
+| `--out` | `recorded-policy.yaml` | `record` only: where to write the draft policy |
 
 `COMMAND` is the MCP server exactly as you would start it without Toolscope.
 
@@ -256,6 +261,24 @@ the `sudoers` rule becomes a way to run arbitrary code as root. Use absolute
 paths, because `sudo` replaces `PATH`. The server itself still runs as `alice`.
 
 ### Writing a policy, step by step
+
+The quickest start is to record one normal session:
+
+```bash
+sudo toolscope record --out fs.yaml --workspace ~/project -- npx -y @modelcontextprotocol/server-filesystem ~/project
+```
+
+Use the agent as usual, then close it. `fs.yaml` lists, for each tool, the
+exact files it read, wrote and executed and the addresses it connected to;
+accesses between calls go to `base`. Paths under the workspace, home and private
+temp directory are written with `${WORKSPACE}`, `${HOME}` and `${TMPDIR}`.
+Review it before use: it allows everything that happened in that session,
+including anything a fooled tool did. Widen exact files to `dir/**` where the
+tool should reach a whole directory, and replace fixed IP addresses with
+`host_from_arg` where the host comes from an argument. Startup, before the
+server answers `initialize`, is not recorded, as it is not enforced.
+
+Or write it by hand:
 
 1. Start from a minimal `base` (the runtime's own files) and one entry per tool.
 2. Run your normal workload with `--audit`.
@@ -319,6 +342,8 @@ One JSON object per line, after a timestamp prefix.
 | `call_start` / `call_end` | a `tools/call` begins / its response arrives | `tool`, `id` |
 | `denied` | the kernel refused an access | `tool`, `id`, `pid`, `kind`, `need`, `target` |
 | `would_deny` | same, in `--audit` mode (the access was allowed) | as `denied` |
+| `access` | same, in `record` mode (every access, allowed) | as `denied` |
+| `recorded` | `record` wrote the draft policy | `file` |
 | `unknown_tool` | a call for a tool without a policy entry (runs with `base`) | `tool` |
 | `policy_error` | rules could not be compiled or loaded; the call is refused | `tool`, `error` |
 | `rule` | with `TOOLSCOPE_DEBUG=1`: each rule loaded | `when`, `path` or `connect`, `perm` |

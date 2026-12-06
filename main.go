@@ -2,9 +2,12 @@
 //
 //	sudo toolscope run --policy server.yaml --workspace DIR -- COMMAND [ARGS...]
 //
+//	sudo toolscope record --out server.yaml --workspace DIR -- COMMAND [ARGS...]
+//
 // The agent starts toolscope in place of the server. Between calls the server
 // keeps only the policy's base permissions; during a tools/call it also gets
-// that tool's permissions, and the kernel refuses everything else.
+// that tool's permissions, and the kernel refuses everything else. record
+// refuses nothing and writes every access, by tool, as a draft policy.
 package main
 
 import (
@@ -21,25 +24,42 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "run" {
-		fmt.Fprintln(os.Stderr, "usage: toolscope run --policy FILE [--workspace DIR] [--log FILE] [--audit] -- COMMAND [ARGS...]")
+	if len(os.Args) < 2 || (os.Args[1] != "run" && os.Args[1] != "record") {
+		fmt.Fprintln(os.Stderr, "usage: toolscope run --policy FILE [--workspace DIR] [--log FILE] [--audit] -- COMMAND [ARGS...]\n"+
+			"       toolscope record [--out FILE] [--workspace DIR] [--log FILE] -- COMMAND [ARGS...]")
 		os.Exit(2)
 	}
-	fs := flag.NewFlagSet("run", flag.ExitOnError)
+	record := os.Args[1] == "record"
+	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	policyFile := fs.String("policy", "", "policy YAML file")
 	workspace := fs.String("workspace", ".", "directory that ${WORKSPACE} expands to")
 	logFile := fs.String("log", "", "append JSON log lines here instead of stderr")
 	audit := fs.Bool("audit", false, "log what the policy would refuse, but refuse nothing")
+	out := fs.String("out", "recorded-policy.yaml", "record: write the draft policy here")
 	_ = fs.Parse(os.Args[2:])
 	cmdArgs := fs.Args()
-	if *policyFile == "" || len(cmdArgs) == 0 {
-		fmt.Fprintln(os.Stderr, "toolscope: --policy and a server command are required")
+	if len(cmdArgs) == 0 || (!record && *policyFile == "") {
+		fmt.Fprintln(os.Stderr, "toolscope: a server command is required, and run needs --policy")
 		os.Exit(2)
 	}
-	os.Exit(run(*policyFile, *workspace, *logFile, *audit, cmdArgs))
+	pol := &Policy{Server: filepath.Base(cmdArgs[0])}
+	if record {
+		// Allow nothing in audit mode: every access is logged and none refused.
+		*audit = true
+	} else {
+		var err error
+		if pol, err = loadPolicy(*policyFile); err != nil {
+			fmt.Fprintln(os.Stderr, "toolscope:", err)
+			os.Exit(1)
+		}
+		*out = ""
+	}
+	os.Exit(run(pol, *workspace, *logFile, *audit, *out, cmdArgs))
 }
 
-func run(policyFile, workspace, logFile string, audit bool, cmdArgs []string) int {
+// run starts the server under pol. A non-empty recordOut records every access
+// and writes them there as a draft policy when the server exits.
+func run(pol *Policy, workspace, logFile string, audit bool, recordOut string, cmdArgs []string) int {
 	logOut := os.Stderr
 	if logFile != "" {
 		f, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -59,10 +79,6 @@ func run(policyFile, workspace, logFile string, audit bool, cmdArgs []string) in
 	if os.Geteuid() != 0 {
 		return fail(fmt.Errorf("needs root to load BPF programs and create a cgroup"))
 	}
-	pol, err := loadPolicy(policyFile)
-	if err != nil {
-		return fail(err)
-	}
 	ws, err := filepath.Abs(workspace)
 	if err != nil {
 		return fail(err)
@@ -80,6 +96,10 @@ func run(policyFile, workspace, logFile string, audit bool, cmdArgs []string) in
 		}
 	}
 	vars := map[string]string{"WORKSPACE": ws, "HOME": userHome(), "TMPDIR": tmp}
+	var rec *recorder
+	if recordOut != "" {
+		rec = newRecorder(vars)
+	}
 
 	cg, cgid, err := makeCgroup()
 	if err != nil {
@@ -98,7 +118,7 @@ func run(policyFile, workspace, logFile string, audit bool, cmdArgs []string) in
 		return fail(err)
 	}
 
-	events := make(chan Event, 64)
+	events := make(chan Event, 1024)
 	if err := enf.Events(events); err != nil {
 		return fail(err)
 	}
@@ -109,7 +129,11 @@ func run(policyFile, workspace, logFile string, audit bool, cmdArgs []string) in
 				id = "null"
 			}
 			event := "denied"
-			if audit {
+			switch {
+			case rec != nil:
+				rec.add(tool, ev)
+				event = "access"
+			case audit:
 				event = "would_deny"
 			}
 			lg.Printf(`{"event":%q,"tool":%q,"id":%s,"pid":%d,"kind":%q,"need":%q,"target":%q}`,
@@ -155,6 +179,13 @@ func run(policyFile, workspace, logFile string, audit bool, cmdArgs []string) in
 
 	err = cmd.Wait()
 	time.Sleep(50 * time.Millisecond) // let the last denial events drain
+	if rec != nil {
+		if werr := rec.write(recordOut, pol.Server); werr != nil {
+			lg.Printf(`{"event":"fatal","error":%q}`, werr.Error())
+		} else {
+			lg.Printf(`{"event":"recorded","file":%q}`, recordOut)
+		}
+	}
 	if exit, ok := err.(*exec.ExitError); ok {
 		return exit.ExitCode()
 	}

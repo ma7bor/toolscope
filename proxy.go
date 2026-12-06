@@ -106,7 +106,7 @@ func (p *Proxy) beginCall(m message) error {
 			return err
 		}
 		g = merge(p.base, tg)
-	} else {
+	} else if p.pol.Tools != nil { // nil when recording: every tool is unknown
 		p.log.Printf(`{"event":"unknown_tool","tool":%q,"note":"base policy only"}`, m.Params.Name)
 	}
 	if err := p.enf.Set(g); err != nil {

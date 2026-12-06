@@ -25,21 +25,21 @@ const (
 // Policy is the user-approved permission set of one MCP server.
 type Policy struct {
 	Server string           `yaml:"server"`
-	Base   Rules            `yaml:"base"`  // always allowed once the server is initialized
-	Tools  map[string]Rules `yaml:"tools"` // added for the length of one call
+	Base   Rules            `yaml:"base,omitempty"`  // always allowed once the server is initialized
+	Tools  map[string]Rules `yaml:"tools,omitempty"` // added for the length of one call
 }
 
 type Rules struct {
-	Read    []string `yaml:"read"`
-	Write   []string `yaml:"write"`
-	Exec    []string `yaml:"exec"`
-	Connect *Connect `yaml:"connect"`
+	Read    []string `yaml:"read,omitempty"`
+	Write   []string `yaml:"write,omitempty"`
+	Exec    []string `yaml:"exec,omitempty"`
+	Connect *Connect `yaml:"connect,omitempty"`
 }
 
 type Connect struct {
-	HostFromArg string   `yaml:"host_from_arg"` // argument holding a URL whose host may be reached
-	Ports       []int    `yaml:"ports"`         // ports allowed for host_from_arg; empty means the URL's port
-	Allow       []string `yaml:"allow"`         // fixed "host:port" entries; port "*" means any
+	HostFromArg string   `yaml:"host_from_arg,omitempty"` // argument holding a URL whose host may be reached
+	Ports       []int    `yaml:"ports,omitempty"`         // ports allowed for host_from_arg; empty means the URL's port
+	Allow       []string `yaml:"allow,omitempty"`         // fixed "host:port" entries; port "*" means any
 }
 
 type pathRule struct {
