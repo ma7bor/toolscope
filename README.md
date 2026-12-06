@@ -169,6 +169,18 @@ kernelCommandLine = lsm=landlock,lockdown,yama,loadpin,safesetid,integrity,selin
 `sudo mount -t securityfs securityfs /sys/kernel/security`.
 </details>
 
+### Download
+
+Static binaries for Linux amd64 and arm64 are on the
+[Releases page](https://github.com/ma7bor/toolscope/releases):
+
+```sh
+arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+curl -fsSLO "https://github.com/ma7bor/toolscope/releases/latest/download/toolscope-linux-$arch"
+curl -fsSL https://github.com/ma7bor/toolscope/releases/latest/download/SHA256SUMS | sha256sum -c --ignore-missing
+sudo install -o root -g root -m 0755 "toolscope-linux-$arch" /usr/local/bin/toolscope
+```
+
 ### Build
 
 ```sh
@@ -192,6 +204,24 @@ toolscope run --policy FILE [--workspace DIR] [--log FILE] [--audit] -- COMMAND 
 | `--audit` | off | Log what the policy would refuse (`would_deny`) and refuse nothing |
 
 `COMMAND` is the MCP server exactly as you would start it without Toolscope.
+
+### With Claude Code
+
+With the `sudoers` rule below in place, one command puts the official filesystem
+server under Toolscope (start from [`realservers/fs-policy.yaml`](realservers/fs-policy.yaml),
+adjust its `base` paths to where Node lives on your machine, and tune it with `--audit` first).
+Install the server once (`npm install -g @modelcontextprotocol/server-filesystem`) rather than
+starting it with `npx`, which would need write access to the npm cache:
+
+```sh
+claude mcp add filesystem -- sudo -n /usr/local/bin/toolscope run \
+  --policy /etc/toolscope/filesystem.yaml --workspace "$PWD" \
+  --log /var/log/toolscope-filesystem.log \
+  -- mcp-server-filesystem "$PWD"
+```
+
+Every `tools/call` Claude Code makes then runs with only that tool's permissions,
+and each refusal is a JSON line in the log naming the call that tried it.
 
 ### With an MCP client
 
