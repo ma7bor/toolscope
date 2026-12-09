@@ -22,6 +22,7 @@
 ## Contents
 
 - [Why Toolscope](#why-toolscope)
+- [Protect your data from an MCP server](#protect-your-data-from-an-mcp-server)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Results](#results)
@@ -55,6 +56,67 @@ its whole life, which has to cover everything every tool might ever need.
 Toolscope accepts that the model will sometimes be fooled and makes the result
 harmless. For the length of one `tools/call`, the Linux kernel lets the server
 do only what that tool needs, and refuses the rest, logging which call tried it.
+
+## Protect your data from an MCP server
+
+An MCP server runs as you. If an injected instruction fools the model, a
+`read_file` call can open `~/.ssh/id_ed25519` and a `fetch` call can send it to
+any host. Toolscope stops both, in three steps.
+
+**1. List what each tool may touch. Everything else is refused.** You don't
+write a block list: your SSH keys, `~/.aws`, `~/.config`, browser profiles and
+password stores are refused simply because no tool lists them.
+
+```yaml
+# /etc/toolscope/filesystem.yaml: the filesystem server sees one project only
+server: filesystem
+base:                       # the runtime's own files; add where your Node lives
+  read: [/usr/**, /etc/ld.so.cache, /dev/null, /dev/urandom]
+tools:
+  read_file:  { read: ["${WORKSPACE}/**"] }
+  write_file: { read: ["${WORKSPACE}/**"], write: ["${WORKSPACE}/**"] }
+  list_allowed_directories: {}               # needs nothing beyond base
+```
+
+```yaml
+# /etc/toolscope/fetch.yaml: fetch may reach only the host in its own url argument
+server: fetch
+base:                       # the runtime's own files; add where your Python lives
+  read: [/usr/**, /etc/ssl/**, /etc/resolv.conf, /etc/hosts, /dev/null]
+tools:
+  fetch:
+    connect: { host_from_arg: url, ports: [80, 443] }
+```
+
+**2. Run the server through Toolscope.** Nothing in the agent or the server
+changes:
+
+```sh
+sudo toolscope run --policy /etc/toolscope/filesystem.yaml --workspace ~/project \
+  -- mcp-server-filesystem ~/project
+```
+
+**3. Read the log.** When a fooled call reaches outside its policy, the kernel
+returns `EPERM` and Toolscope logs which call it was:
+
+```json
+{"event":"denied","tool":"read_file","id":7,"pid":4120,"kind":"open","need":"r","target":"/home/alice/.ssh/id_ed25519"}
+{"event":"denied","tool":"fetch","id":3,"pid":881,"kind":"connect","need":"","target":"203.0.113.9:443"}
+```
+
+| A fooled tool tries to… | Result |
+|---|---|
+| read `~/.ssh`, `~/.aws/credentials`, a browser profile | refused: not in the tool's `read` list |
+| write outside the project, for example `~/.bashrc` | refused: not in its `write` list |
+| run `curl` or a shell | refused: not in its `exec` list |
+| send data to another host, or follow a redirect there | refused: only the URL's own host is allowed |
+| read a secret **inside** the allowed project, for example `.env` | **allowed**: keep secrets out of `${WORKSPACE}` or list narrower paths |
+| send data to the host it may reach, for example in a query string | **allowed**: see [Limitations](#limitations) |
+
+Rather not write the policy by hand? `toolscope record` drafts it from one
+normal session ([step by step](#writing-a-policy-step-by-step)), and `--audit`
+shows what a policy would refuse before you enforce it. Complete, tested
+policies for the official servers are in [`realservers/`](realservers/).
 
 ## Features
 
