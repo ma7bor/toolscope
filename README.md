@@ -109,7 +109,8 @@ returns `EPERM` and Toolscope logs which call it was:
 | read `~/.ssh`, `~/.aws/credentials`, a browser profile | refused: not in the tool's `read` list |
 | write outside the project, for example `~/.bashrc` | refused: not in its `write` list |
 | run `curl` or a shell | refused: not in its `exec` list |
-| send data to another host, or follow a redirect there | refused: only the URL's own host is allowed |
+| send data to another host, or follow a redirect there | refused: only the URL's own host's addresses are allowed |
+| reach another site behind the same CDN address, or leak data in DNS lookups | **allowed**: see [Limitations](#limitations) |
 | read a secret **inside** the allowed project, for example `.env` | **allowed**: keep secrets out of `${WORKSPACE}` or list narrower paths |
 | send data to the host it may reach, for example in a query string | **allowed**: see [Limitations](#limitations) |
 
@@ -443,7 +444,18 @@ Toolscope is a research prototype. Known gaps:
 
 - UDP `sendto` without `connect`, and raw sockets, are not checked yet.
 - Data sent to a destination the call may reach, for example in a query string,
-  is not stopped.
+  is not stopped. Network rules scope a call to a host, not to an operation: a
+  call allowed to reach `api.github.com` with a token can use that token for
+  anything the API allows there, such as creating a gist.
+- Hosts are enforced by IP address and port. `host_from_arg` and `connect.allow`
+  resolve the name and allow the addresses it returns, so when the host sits
+  behind a CDN or shared load balancer, other sites served from the same
+  addresses are reachable too (with their own TLS server name or `Host` header).
+  A redirect to a host on different addresses is still refused.
+- DNS can carry data out. Calls with `connect` rules may query the system's
+  nameservers, and a server can encode data in the names it looks up
+  (`<data>.attacker.example`); the resolver forwards those queries to the
+  attacker's name server.
 - Calls to one server are serialized; a cancellation sent while another call
   waits is delayed until the first one finishes.
 - Startup, before the server answers `initialize`, is not enforced.
